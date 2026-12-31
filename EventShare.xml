@@ -2,7 +2,7 @@
 <Component xmlns="http://www.red5studios.com/"
 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xsd">
-	<Info title="Event Share" author="Event Share" description="Estimated rolling event reward share" uiVersion="1000"/>
+	<Info title="Event Share" author="Event Share" description="Rolling event reward share" uiVersion="1000"/>
 	<Events>
 		<Event name="ON_COMPONENT_LOAD" bind="OnComponentLoad"/>
 		<Event name="ON_PLAYER_READY" bind="OnPlayerReady"/>
@@ -12,9 +12,11 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 	<Frames>
 		<HUDFrame name="Main" dimensions="left:30; top:180; width:270; height:64" permanent="true" visible="false" depth="5">
 			<Children>
-				<StillArt id="Circle" dimensions="left:0; top:0; width:60; height:60" style="texture:PanelParts; region:Circle_White; tint:#35C96B; eatsmice:false"/>
-				<StillArt dimensions="left:3; top:3; width:54; height:54" style="texture:PanelParts; region:Circle_Black; tint:#101820; eatsmice:false"/>
-				<Text id="Percent" dimensions="left:0; top:0; width:60; height:60" style="font:Demi_15; color:#35C96B; valign:center; halign:center; eatsmice:false"/>
+				<Group id="Badge" dimensions="left:0; top:0; width:60; height:60">
+					<StillArt id="Circle" dimensions="dock:fill" style="texture:PanelParts; region:Circle_White; tint:#35C96B; eatsmice:false"/>
+					<StillArt dimensions="left:3; top:3; width:54; height:54" style="texture:PanelParts; region:Circle_Black; tint:#101820; eatsmice:false"/>
+					<Text id="Percent" dimensions="dock:fill" style="font:Demi_15; color:#35C96B; valign:center; halign:center; eatsmice:false"/>
+				</Group>
 				<Text id="Detail" dimensions="left:68; right:100%; top:4; height:56" style="font:Demi_10; color:#FFFFFF; valign:center; halign:left; wrap:true; eatsmice:false"/>
 			</Children>
 		</HUDFrame>

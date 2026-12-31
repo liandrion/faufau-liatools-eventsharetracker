@@ -4,8 +4,10 @@ local FRAME = Component.GetFrame("Main");
 local CIRCLE = Component.GetWidget("Circle");
 local PERCENT = Component.GetWidget("Percent");
 local DETAIL = Component.GetWidget("Detail");
+local BADGE = Component.GetWidget("Badge");
 
-local options = {showFull = true, minutes = 60, limit = 6, reduced = 25, titles = ""};
+local options = {showFull = true, labelLeft = false, fadeFull = false,
+	minutes = 60, limit = 6, reduced = 25, titles = ""};
 local records = {};
 local coverageStart;
 local owner;
@@ -15,6 +17,30 @@ local lastWall;
 local lastClient;
 local lastSaved;
 local MAX_HISTORY = 300 * 60;
+local fadeSince;
+local fading = false;
+local lastState;
+local lastCount;
+local clearHistoryChecked;
+
+local function ApplyVisibility(count)
+	local changed = lastState ~= displayState or lastCount ~= count or not fadeSince;
+	lastState = displayState;
+	lastCount = count;
+	if changed then
+		fadeSince = System.GetClientTime();
+		fading = false;
+		FRAME:ParamTo("alpha", 1, 0);
+	end
+	if displayState ~= "full" or not options.fadeFull then
+		fading = false;
+		FRAME:ParamTo("alpha", 1, 0);
+	elseif not fading and System.GetElapsedTime(fadeSince) >= 5 then
+		fading = true;
+		FRAME:ParamTo("alpha", 0, 0.4);
+	end
+	FRAME:Show(displayState ~= "full" or options.showFull);
+end
 
 -- A local calendar timestamp works across UI reloads without relying on os.time.
 local function WallTime()
@@ -118,7 +144,7 @@ local function Render(now)
 	end
 	if not owner or not now or not coverageStart then
 		displayState = "waiting for player or clock";
-		FRAME:Show(true);
+		ApplyVisibility(0);
 		CIRCLE:SetParam("tint", "#E1B342");
 		PERCENT:SetTextColor("#E1B342");
 		PERCENT:SetText("?");
@@ -141,24 +167,22 @@ local function Render(now)
 		color = "#F05C5C";
 		local wait = math.max(0, math.ceil(active[1] + options.minutes * 60 - now));
 		PERCENT:SetText(tostring(options.reduced) .. "%");
-		DETAIL:SetText(string.format("Estimated full share in\n%s%02d:%02d",
+		DETAIL:SetText(string.format("Full share in\n%s%02d:%02d",
 			complete and "" or "at least ", math.floor(wait / 60), wait % 60));
 	elseif not complete then
 		displayState = "incomplete history";
 		color = "#E1B342";
-		local wait = math.max(0, math.ceil(coverageStart + options.minutes * 60 - now));
 		PERCENT:SetText("?");
-		DETAIL:SetText(string.format("Estimate unavailable\nHistory ready in %02d:%02d",
-			math.floor(wait / 60), wait % 60));
+		DETAIL:SetText(string.format("No event history...\nComplete %d/%d", count, options.limit));
 	else
 		displayState = "full";
 		color = "#35C96B";
 		PERCENT:SetText("100%");
-		DETAIL:SetText(string.format("Estimated full share for\nnext %d event(s)", options.limit - count));
+		DETAIL:SetText(string.format("Full share for\nnext %d event(s)", options.limit - count));
 	end
 	CIRCLE:SetParam("tint", color);
 	PERCENT:SetTextColor(color);
-	FRAME:Show(count >= options.limit or not complete or options.showFull);
+	ApplyVisibility(count);
 end
 
 local function LogHud()
@@ -184,8 +208,40 @@ end
 
 local function OnOptionChanged(id, value)
 	local rebuild = false;
-	if id == "EVENTSHARE_SHOW_FULL" then
+	if id == "EVENTSHARE_CLEAR_HISTORY" then
+		local checked = value == true or value == "true";
+		local clear = clearHistoryChecked == false and checked;
+		clearHistoryChecked = checked;
+		if clear then
+			local now = Clock();
+			if not owner or not now then
+				log("[eventshare] cannot clear history until player and clock are ready; untick and retry");
+				return;
+			end
+			records = {};
+			coverageStart = now;
+			fadeSince = nil;
+			Save(now);
+			log("[eventshare] event history cleared by user");
+			Render(now);
+			LogHud();
+		end
+		return;
+	elseif id == "EVENTSHARE_SHOW_FULL" then
 		options.showFull = value == true or value == "true";
+		fadeSince = nil;
+	elseif id == "EVENTSHARE_LABEL_LEFT" then
+		options.labelLeft = value == true or value == "true";
+		BADGE:SetDims(options.labelLeft
+			and "right:100%; top:0; width:60; height:60"
+			or "left:0; top:0; width:60; height:60");
+		DETAIL:SetDims(options.labelLeft
+			and "left:0; right:100%-68; top:4; height:56"
+			or "left:68; right:100%; top:4; height:56");
+		DETAIL:SetAlignment("halign", options.labelLeft and "right" or "left");
+	elseif id == "EVENTSHARE_FADE_FULL" then
+		options.fadeFull = value == true or value == "true";
+		fadeSince = nil;
 	elseif id == "EVENTSHARE_WINDOW" then
 		local minutes = tonumber(value) or options.minutes;
 		rebuild = minutes ~= options.minutes;
@@ -211,6 +267,8 @@ end
 
 function OnComponentLoad()
 	InterfaceOptions.AddCheckBox({id = "EVENTSHARE_SHOW_FULL", label = "Show when full share is available", default = true});
+	InterfaceOptions.AddCheckBox({id = "EVENTSHARE_LABEL_LEFT", label = "Text on the left (right aligned)", default = false});
+	InterfaceOptions.AddCheckBox({id = "EVENTSHARE_FADE_FULL", label = "Fade after 5 seconds when a full share is available", default = false});
 	InterfaceOptions.AddSlider({id = "EVENTSHARE_WINDOW", label = "Rolling window (minutes)", default = 60,
 		min = 10, max = 300, inc = 10, format = "%0.0f", subtab = {"Debug"}});
 	InterfaceOptions.AddSlider({id = "EVENTSHARE_LIMIT", label = "Events before reduced share", default = 6,
@@ -219,6 +277,9 @@ function OnComponentLoad()
 		min = 0, max = 100, inc = 1, format = "%0.0f", suffix = "%", subtab = {"Debug"}});
 	InterfaceOptions.AddTextInput({id = "EVENTSHARE_TITLES", label = "Count reward titles containing (comma-separated; blank = all)",
 		default = "", maxlen = 256, subtab = {"Debug"}});
+	InterfaceOptions.AddCheckBox({id = "EVENTSHARE_CLEAR_HISTORY", label = "Clear event history (untick to rearm)",
+		tooltip = "Tick to clear this character's saved events and restart at yellow ?. This does not reset the server's reward limit.",
+		default = false, subtab = {"Debug"}});
 	InterfaceOptions.AddMovableFrame({frame = FRAME, label = "Event Share", scalable = true});
 	InterfaceOptions.SetCallbackFunc(OnOptionChanged, "Event Share");
 	Tick();
@@ -255,10 +316,14 @@ function OnPlayerReady()
 				end
 			end
 		end
-		if type(saved.coverage) == "number" and type(saved.lastSeen) == "number"
-			and now >= saved.lastSeen and now - saved.lastSeen <= 7
-			and saved.coverage <= now then
+		if type(saved.coverage) == "number" and saved.coverage <= now then
 			coverageStart = saved.coverage;
+		end
+		-- Older versions restarted coverage after a gap despite retaining these events.
+		for _, entry in ipairs(records) do
+			if entry.time <= now then
+				coverageStart = math.min(coverageStart, entry.time);
+			end
 		end
 	end
 	if now then
@@ -273,6 +338,7 @@ function OnPlayerReady()
 end
 
 function OnEncounterReward(args)
+	log("[eventshare] reward payload: " .. tostring(args));
 	local now = Clock();
 	if not owner or not now or not coverageStart then
 		log("[eventshare] reward received before player or clock ready; not counted");
@@ -298,11 +364,16 @@ function OnEncounterReward(args)
 	end
 	local matches = Matches(args.title);
 	local counted = matches and active < options.limit;
+	if counted then
+		fadeSince = nil;
+	end
 	records[#records + 1] = {time = now, title = args.title, counted = counted};
 	Save(now);
 	local reason = counted and "counted" or (matches and "limit reached"
 		or (IsDeployedThumper(args.title) and "deployed thumper" or "filtered"));
 	log("[eventshare] reward: " .. args.title .. " (" .. reason .. ")");
+	log("[eventshare] tracking: active before=" .. active .. ", limit=" .. options.limit
+		.. ", window minutes=" .. options.minutes .. ", completion time=" .. tostring(now));
 	Render(now);
 	LogHud();
 end
@@ -315,6 +386,9 @@ function OnHudShow(args)
 		end
 		local changed = hudVisible ~= show;
 		hudVisible = show;
+		if changed and show then
+			fadeSince = nil;
+		end
 		Render(Clock());
 		if changed then
 			LogHud();
