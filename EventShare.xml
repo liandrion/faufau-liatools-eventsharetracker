@@ -7,6 +7,9 @@ xsi:schemaLocation="http://www.red5studios.com/ ../../../../schemas/component.xs
 		<Event name="ON_COMPONENT_LOAD" bind="OnComponentLoad"/>
 		<Event name="ON_PLAYER_READY" bind="OnPlayerReady"/>
 		<Event name="ON_ENCOUNTER_REWARD" bind="OnEncounterReward"/>
+		<Event name="ON_MISSION_STATUS_UPDATE" bind="OnMissionStatusUpdate"/>
+		<Event name="ON_ACHIEVEMENT_COMPLETED" bind="OnAchievementCompleted"/>
+		<Event name="ON_ACHIEVEMENT_PROGRESS_NOTICE" bind="OnAchievementProgressNotice"/>
 		<Event name="MY_HUD_SHOW" bind="OnHudShow"/>
 	</Events>
 	<Frames>

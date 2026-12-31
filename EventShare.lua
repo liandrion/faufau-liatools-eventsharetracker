@@ -92,6 +92,19 @@ local function Matches(title)
 	return false;
 end
 
+local function IsDailyReward(args)
+	if args.title ~= "Mission Complete" or type(args.stats) ~= "table"
+		or next(args.stats) ~= nil or type(args.rewards) ~= "table" then
+		return false;
+	end
+	for _, reward in ipairs(args.rewards) do
+		if type(reward) == "table" and reward.itemTypeId == 34106 then
+			return true;
+		end
+	end
+	return false;
+end
+
 local function Prune(now)
 	local retained = {};
 	for _, entry in ipairs(records) do
@@ -355,6 +368,10 @@ function OnEncounterReward(args)
 		Render(now);
 		return;
 	end
+	if IsDailyReward(args) then
+		log("[eventshare] reward: " .. args.title .. " (daily reward suppressed)");
+		return;
+	end
 	Prune(now);
 	local active = 0;
 	for _, entry in ipairs(records) do
@@ -376,6 +393,24 @@ function OnEncounterReward(args)
 		.. ", window minutes=" .. options.minutes .. ", completion time=" .. tostring(now));
 	Render(now);
 	LogHud();
+end
+
+function OnMissionStatusUpdate(args)
+	if type(args) == "table" and (args.status == "completed" or args.daily) then
+		log("[eventshare] mission status: " .. tostring(args));
+	end
+end
+
+function OnAchievementCompleted(args)
+	if type(args) == "table" and args.isDaily then
+		log("[eventshare] daily achievement completed: " .. tostring(args));
+	end
+end
+
+function OnAchievementProgressNotice(args)
+	if type(args) == "table" and args.daily then
+		log("[eventshare] daily achievement progress: " .. tostring(args));
+	end
 end
 
 function OnHudShow(args)
